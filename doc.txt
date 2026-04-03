@@ -1,0 +1,52 @@
+==================================================
+LEADSYNC CRM CALCULATION DEFINITIONS
+==================================================
+
+This file documents the core logic and calculation rules used within LeadSync.
+You can modify the code corresponding to these logic blocks to adjust how LeadSync behaves.
+
+--------------------------------------------------
+1. LEAD SCORING ALGORITHM
+--------------------------------------------------
+Location: `src/lib/utils.js` (in the `calculateLeadScore` function)
+
+Description:
+The Lead Score dynamically assigns a number (0-100+) to a lead based on their status, contact attempts, and how close they are to conversion. This helps you identify Hot vs Cold leads automatically.
+
+Scoring Rules (Customizable):
+- Base Status Points:
+  * "Interested": +40 points
+  * "Demo": +30 points
+  * "Follow-up": +15 points
+  * "Not Interested", "Dead", "RNRW": 0 points
+- Source Points:
+  * "DM" (Direct Message) leads generally convert better, so they get an immediate +10 points.
+- Attempt Deductions:
+  * We deduct 2 points for every contact attempt beyond the first one (e.g., if you've called them 5 times, it's 5 * 2 = 10 points deducted).
+
+How to change: 
+Open `src/lib/utils.js` and modify the values in the switch statements for statuses or adjusting the deduction multiplier.
+
+--------------------------------------------------
+2. CONVERSION RATE CALCULATION
+--------------------------------------------------
+Location: `src/components/Dashboard.jsx`
+
+Description: 
+Calculates the success rate on your Dashboard.
+Current Formula: ((Interested Leads + Demo Booked Leads) / Total Leads) * 100
+
+How to change:
+If you want to count only "Interested" as conversions, open `src/components/Dashboard.jsx` and change the formula from `((interestedCount + demoBookedCount) / totalLeads)` to `(interestedCount / totalLeads)`.
+
+--------------------------------------------------
+3. DAILY TASKS FILTERING
+--------------------------------------------------
+Location: `src/components/Dashboard.jsx` (Daily Tasks section)
+
+Description:
+Determines which leads need your attention "Today".
+Current Rule: It flags any lead where the `dueDate` is less than or equal to today's date, AND their status is still active (not Dead or Not Interested).
+
+How to change:
+If you only want leads explicitly due exactly *on* the current date, you can change the filter logic to strictly `=== today` inside the Dashboard component.
