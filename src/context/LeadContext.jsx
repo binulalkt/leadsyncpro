@@ -1,17 +1,49 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useState, useEffect, useContext } from 'react';
 import { calculateLeadScore } from '../lib/utils';
+import { AuthContext } from './AuthContext';
+import { db } from '../lib/firebase';
+import { collection, doc, setDoc, deleteDoc, onSnapshot } from 'firebase/firestore';
 
 export const LeadContext = createContext();
 
-// Default Data
 const initialSources = ["DM", "Generated", "Old Shelve", "Others"];
 const statusOptions = ["Follow-up", "Demo", "Interested", "Not Interested", "Dead", "RNRW"];
 const courseOptions = [
-  "Web Development Bootcamp",
-  "Data Science Masterclass",
-  "UI/UX Design Course",
-  "Digital Marketing Pro",
-  "Python for Beginners"
+  "Digital marketing",
+  "Ethical hacking",
+  "Hospital Management",
+  "Graphic design & video editing",
+  "Python and Django",
+  "Stock markets",
+  "Data science & A.I",
+  "Excell, Tally & GST",
+  "Autocad, 3ds max, Revit",
+  "Autocad, Catia, Solidworks",
+  "ECAD, MEP, HVAC",
+  "Medical Coding",
+  "Mobile Mechanism",
+  "UI & UX Design",
+  "PHP Fullstack Developer",
+  "Android Game Development",
+  "Flutter",
+  "Relationship Management",
+  "Store Management",
+  "Corporate Office Associate",
+  "AC Repair Engineering",
+  "Beautician Course",
+  "Android development",
+  "Motion Graphics",
+  "PSC Coaching",
+  "RRB Coaching",
+  "SSC Coaching",
+  "Travel and Tourism",
+  "Tally prime, SAP & QuickBooks",
+  "Logistics",
+  "HR Specialist",
+  "TCS & Infosys Entrance Coaching",
+  "IBPS",
+  "Spoken English",
+  "German (A1,A2,B1,B2,C1,C2)"
 ];
 
 const initialTemplates = [
@@ -20,90 +52,93 @@ const initialTemplates = [
 ];
 
 export const LeadProvider = ({ children }) => {
-  const [leads, setLeads] = useState(() => {
-    const saved = localStorage.getItem('leadsync_leads');
-    // Compute score for existing leads just in case they don't have it
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      return parsed.map(l => ({ ...l, score: calculateLeadScore(l) }));
+  const { currentUser } = useContext(AuthContext);
+  const [leads, setLeads] = useState([]);
+  const [sources, setSources] = useState(initialSources);
+  const [templates, setTemplates] = useState(initialTemplates);
+
+  useEffect(() => {
+    if (!currentUser) {
+      setLeads([]);
+      return;
     }
-    return [];
-  });
-  
-  const [sources, setSources] = useState(() => {
-    const saved = localStorage.getItem('leadsync_sources');
-    return saved ? JSON.parse(saved) : initialSources;
-  });
+    
+    // Subscribe to leads in Firestore under the active user's document
+    const leadsRef = collection(db, 'users', currentUser.uid, 'leads');
+    const unsubscribe = onSnapshot(leadsRef, (snapshot) => {
+      const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      // ensure backward compatibility with scores
+      setLeads(data.map(l => ({ ...l, score: calculateLeadScore(l) })));
+    }, (error) => {
+      console.error("Firestore Error:", error);
+    });
 
-  const [templates, setTemplates] = useState(() => {
-    const saved = localStorage.getItem('leadsync_templates');
-    return saved ? JSON.parse(saved) : initialTemplates;
-  });
+    return () => unsubscribe();
+  }, [currentUser]);
 
-  // Persist states
-  useEffect(() => { localStorage.setItem('leadsync_leads', JSON.stringify(leads)); }, [leads]);
-  useEffect(() => { localStorage.setItem('leadsync_sources', JSON.stringify(sources)); }, [sources]);
-  useEffect(() => { localStorage.setItem('leadsync_templates', JSON.stringify(templates)); }, [templates]);
+  // Load remaining local variables (we leave these in LocalStorage for simplicity unless user wants templates synced too)
+  useEffect(() => {
+    const s = localStorage.getItem('ls_sources');
+    const t = localStorage.getItem('ls_templates');
+    if (s) setSources(JSON.parse(s));
+    if (t) setTemplates(JSON.parse(t));
+  }, []);
 
-  const addLead = (leadData) => {
+  useEffect(() => { localStorage.setItem('ls_sources', JSON.stringify(sources)); }, [sources]);
+  useEffect(() => { localStorage.setItem('ls_templates', JSON.stringify(templates)); }, [templates]);
+
+  const addLead = async (leadData) => {
+    if (!currentUser) return;
+    const newId = `lead_${Date.now()}`;
     const newLead = {
       ...leadData,
-      id: `lead_${Date.now()}`,
       interactions: [],
       score: calculateLeadScore(leadData),
       createdAt: new Date().toISOString()
     };
-    setLeads(prev => [...prev, newLead]);
+    
+    await setDoc(doc(db, 'users', currentUser.uid, 'leads', newId), newLead);
   };
 
-  const updateLead = (id, updatedData) => {
-    setLeads(prev => prev.map(lead => {
-      if (lead.id === id) {
-        const updatedLead = { ...lead, ...updatedData, updatedAt: new Date().toISOString() };
-        updatedLead.score = calculateLeadScore(updatedLead);
-        return updatedLead;
-      }
-      return lead;
-    }));
+  const updateLead = async (id, updatedData) => {
+    if (!currentUser) return;
+    const existing = leads.find(l => l.id === id);
+    if (!existing) return;
+
+    const merged = { ...existing, ...updatedData, updatedAt: new Date().toISOString() };
+    merged.score = calculateLeadScore(merged);
+    
+    await setDoc(doc(db, 'users', currentUser.uid, 'leads', id), merged);
   };
   
-  const deleteLead = (id) => {
-    setLeads(prev => prev.filter(lead => lead.id !== id));
+  const deleteLead = async (id) => {
+    if (!currentUser) return;
+    await deleteDoc(doc(db, 'users', currentUser.uid, 'leads', id));
   };
 
-  const addInteraction = (leadId, type, note) => {
-    setLeads(prev => prev.map(lead => {
-      if (lead.id === leadId) {
-        const interactions = lead.interactions || [];
-        return {
-          ...lead,
-          interactions: [...interactions, {
-            id: `int_${Date.now()}`,
-            type, // 'whatsapp', 'call', 'email', 'note'
-            note,
-            timestamp: new Date().toISOString()
-          }],
-          // Also automatically update lastContactDate
-          lastContactDate: new Date().toISOString().split('T')[0]
-        };
-      }
-      return lead;
-    }));
+  const addInteraction = async (leadId, type, note) => {
+    if (!currentUser) return;
+    const existing = leads.find(l => l.id === leadId);
+    if (!existing) return;
+
+    const interactions = existing.interactions || [];
+    const merged = {
+      ...existing,
+      interactions: [...interactions, {
+        id: `int_${Date.now()}`,
+        type, 
+        note,
+        timestamp: new Date().toISOString()
+      }],
+      lastContactDate: new Date().toISOString().split('T')[0]
+    };
+    
+    await setDoc(doc(db, 'users', currentUser.uid, 'leads', leadId), merged);
   };
 
-  const addSource = (source) => {
-    if (!sources.includes(source)) {
-      setSources(prev => [...prev, source]);
-    }
-  };
-
-  const addTemplate = (template) => {
-    setTemplates(prev => [...prev, { ...template, id: `tpl_${Date.now()}` }]);
-  };
-  
-  const deleteTemplate = (id) => {
-    setTemplates(prev => prev.filter(t => t.id !== id));
-  };
+  const addSource = (source) => { if (!sources.includes(source)) setSources(prev => [...prev, source]); };
+  const addTemplate = (template) => { setTemplates(prev => [...prev, { ...template, id: `tpl_${Date.now()}` }]); };
+  const deleteTemplate = (id) => { setTemplates(prev => prev.filter(t => t.id !== id)); };
 
   const calculatePriority = (status) => {
     if (['Demo', 'Interested'].includes(status)) return 'Hot';

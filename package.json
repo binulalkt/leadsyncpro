@@ -11,9 +11,11 @@
   "dependencies": {
     "clsx": "^2.1.0",
     "date-fns": "^3.6.0",
+    "firebase": "^12.11.0",
     "lucide-react": "^0.368.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
+    "react-window": "^2.2.7",
     "recharts": "^2.12.5",
     "tailwind-merge": "^2.2.2"
   },
